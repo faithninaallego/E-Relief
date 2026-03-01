@@ -1,8 +1,6 @@
 import { useState } from "react";
 
-export default function RegisterStep2({ value, onChange, onFinish, onBack }) {
-  const [showPw, setShowPw] = useState(false); // (not used yet, okay to keep)
-
+export default function RegisterStep2({ value, onChange, onBack, onFinish, loading }) {
   const updateField = (key, val) => {
     onChange({ [key]: val });
   };
@@ -10,42 +8,41 @@ export default function RegisterStep2({ value, onChange, onFinish, onBack }) {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    // ✅ simple validation (optional but helpful)
-    if (!value.purokZone) return alert("Please enter Purok Zone.");
-    if (!value.houseNumber) return alert("Please enter House Number.");
+    // Basic validation
+    if (!value.purok) return alert("Please enter Purok/Zone.");
     if (!value.municipality) return alert("Please enter Municipality.");
+    if (!value.houseNumber) return alert("Please enter House Number.");
     if (!value.zipCode) return alert("Please enter Zip Code.");
-    if (!value.householdMembers) return alert("Please enter Household Members.");
+    if (!value.householdMembers) return alert("Please enter Number of Household Members.");
     if (!value.headOfFamily) return alert("Please select Head of the Family.");
-    if (!value.children && value.children !== 0) return alert("Please enter Number of Children.");
-    if (!value.seniorCitizen) return alert("Please select Number of Senior Citizens.");
-    if (!value.pwds && value.pwds !== 0) return alert("Please enter Number of PWDs.");
-    if (!value.validIdType) return alert("Please select Valid ID Type.");
+    if (!value.children017) return alert("Please enter Number of Children (0-17).");
+    if (value.seniorCount === "" || value.seniorCount === null || value.seniorCount === undefined)
+      return alert("Please select Number of Senior Citizens.");
+    if (value.pwdCount === "" || value.pwdCount === null || value.pwdCount === undefined)
+      return alert("Please select Number of PWDs.");
+    if (!value.idType) return alert("Please select Valid ID Type.");
     if (!value.idNumber) return alert("Please enter ID Number.");
-    if (!value.consent) return alert("Please check the consent box.");
+    if (!value.consent) return alert("Please tick the consent checkbox.");
 
-    // ✅ generate a simple reference number (temporary)
-    const ref = "ERF-" + Date.now();
-
-    // ✅ tell parent to open the success modal
-    if (onFinish) onFinish(ref);
+    onFinish(); // ✅ triggers Firebase createUser + Firestore save from Register.jsx
   };
 
   return (
     <form onSubmit={handleSubmit}>
-      {/* Address & Household Information header */}
+      {/* Header */}
       <div className="regInfoHead">
         <p className="regInfoTitle">Address & Household Information</p>
         <div className="regInfoLine" />
       </div>
 
+      {/* Grid fields */}
       <div className="reg2Grid">
         <div className="reg2Field">
-          <label className="reg2Label">Purok Zone*</label>
+          <label className="reg2Label">Purok / Zone*</label>
           <input
             className="reg2Control"
-            value={value.purokZone || ""}
-            onChange={(e) => updateField("purokZone", e.target.value)}
+            value={value.purok || ""}
+            onChange={(e) => updateField("purok", e.target.value)}
           />
         </div>
 
@@ -81,6 +78,7 @@ export default function RegisterStep2({ value, onChange, onFinish, onBack }) {
           <input
             className="reg2Control"
             type="number"
+            min="1"
             value={value.householdMembers || ""}
             onChange={(e) => updateField("householdMembers", e.target.value)}
           />
@@ -100,55 +98,62 @@ export default function RegisterStep2({ value, onChange, onFinish, onBack }) {
         </div>
 
         <div className="reg2Field">
-          <label className="reg2Label">Number of Children (0-17 years)*</label>
+          <label className="reg2Label">Number of Children (0–17)*</label>
           <input
             className="reg2Control"
             type="number"
-            value={value.children || ""}
-            onChange={(e) => updateField("children", e.target.value)}
+            min="0"
+            value={value.children017 || ""}
+            onChange={(e) => updateField("children017", e.target.value)}
           />
         </div>
 
         <div className="reg2Field">
-          <label className="reg2Label">Number of Senior Citizen*</label>
+          <label className="reg2Label">Number of Senior Citizens*</label>
           <select
             className="reg2Control"
-            value={value.seniorCitizen || ""}
-            onChange={(e) => updateField("seniorCitizen", e.target.value)}
+            value={value.seniorCount ?? ""}
+            onChange={(e) => updateField("seniorCount", Number(e.target.value))}
           >
             <option value="">Select...</option>
-            <option value="0">0</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4+">4+</option>
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
           </select>
         </div>
 
         <div className="reg2Field">
           <label className="reg2Label">Number of PWDs*</label>
-          <input
+          <select
             className="reg2Control"
-            type="number"
-            value={value.pwds || ""}
-            onChange={(e) => updateField("pwds", e.target.value)}
-          />
+            value={value.pwdCount ?? ""}
+            onChange={(e) => updateField("pwdCount", Number(e.target.value))}
+          >
+            <option value="">Select...</option>
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="reg2Field">
           <label className="reg2Label">Valid ID Type*</label>
           <select
             className="reg2Control"
-            value={value.validIdType || ""}
-            onChange={(e) => updateField("validIdType", e.target.value)}
+            value={value.idType || ""}
+            onChange={(e) => updateField("idType", e.target.value)}
           >
             <option value="">Select...</option>
             <option value="National ID">National ID</option>
-            <option value="Driver's License">Driver's License</option>
-            <option value="Passport">Passport</option>
-            <option value="Voter's ID">Voter's ID</option>
+            <option value="Driver's License">Driver&apos;s License</option>
+            <option value="Voter's ID">Voter&apos;s ID</option>
+            <option value="PhilHealth ID">PhilHealth ID</option>
             <option value="SSS ID">SSS ID</option>
-            <option value="UMID">UMID</option>
+            <option value="Postal ID">Postal ID</option>
           </select>
         </div>
 
@@ -158,33 +163,42 @@ export default function RegisterStep2({ value, onChange, onFinish, onBack }) {
             className="reg2Control"
             value={value.idNumber || ""}
             onChange={(e) => updateField("idNumber", e.target.value)}
+            placeholder="xxxx-xxxx-xxxx"
           />
         </div>
       </div>
 
-      {/* Consent Checkbox */}
-      <div className="regConsent">
-        <div className="regConsentInner">
-          <input
-            type="checkbox"
-            checked={value.consent || false}
-            onChange={(e) => updateField("consent", e.target.checked)}
-          />
-          <span>
-            I certify that all information provided is true and correct. I consent
-            the processing of my personal data.
-          </span>
-        </div>
+      {/* Consent checkbox */}
+      <div
+        style={{
+          marginTop: "0.75rem",
+          padding: "0.75rem",
+          border: "1px solid #f3b3b3",
+          background: "#fff5f5",
+          borderRadius: "8px",
+          display: "flex",
+          gap: "0.5rem",
+          alignItems: "center",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={!!value.consent}
+          onChange={(e) => updateField("consent", e.target.checked)}
+        />
+        <small>
+          I certify that all information provided is true and correct. I consent to the processing of my personal data.
+        </small>
       </div>
 
       {/* Buttons */}
-      <div className="reg2Actions">
-        <button type="button" className="reg2BtnGhost" onClick={onBack}>
+      <div className="reg2Actions" style={{ marginTop: "1rem" }}>
+        <button type="button" className="reg2BtnGhost" onClick={onBack} disabled={loading}>
           Back
         </button>
 
-        <button type="submit" className="reg2BtnPrimary">
-          Submit Registration
+        <button type="submit" className="reg2BtnPrimary" disabled={loading}>
+          {loading ? "Submitting..." : "Submit Registration"}
         </button>
       </div>
     </form>

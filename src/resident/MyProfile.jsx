@@ -1,4 +1,77 @@
+import React, { useEffect, useState } from "react";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../firebase";
+
 export default function MyProfile() {
+  const [resident, setResident] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadProfile = async () => {
+      try {
+        setLoading(true);
+
+        const ref =
+          localStorage.getItem("residentRef") ||
+          sessionStorage.getItem("residentRef");
+
+        if (!ref) {
+          setResident(null);
+          return;
+        }
+
+        const snap = await getDoc(doc(db, "residents", ref));
+        if (!snap.exists()) {
+          setResident(null);
+          return;
+        }
+
+        setResident(snap.data());
+      } catch (e) {
+        console.error(e);
+        setResident(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadProfile();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="dashWelcome">
+        <div className="dashWelcomeSub">Loading your profile...</div>
+      </div>
+    );
+  }
+
+  if (!resident) {
+    return (
+      <>
+        <div className="dashWelcome">
+          <div className="dashWelcomeSub">
+            We couldn’t load your profile. Please log in again.
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const p = resident.profile || {};
+
+  const fullName = `${p.firstName || ""} ${p.middleName || ""} ${p.lastName || ""}`
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Optional nicer display for household size
+  const householdText =
+    typeof p.householdMembers === "number"
+      ? `${p.householdMembers} member${p.householdMembers === 1 ? "" : "s"}`
+      : p.householdMembers
+      ? `${p.householdMembers}`
+      : "—";
+
   return (
     <>
       <div className="dashWelcome">
@@ -12,12 +85,12 @@ export default function MyProfile() {
         <div className="dashPanelTitle">Personal Information</div>
 
         <div className="profGrid">
-          <Info label="Full Name" value="Juan Dalisay Cruz" />
-          <Info label="Reference Number" value="ERF-2026-00742" />
-          <Info label="Date of Birth" value="January 15, 1985" />
-          <Info label="Gender" value="Male" />
-          <Info label="Civil Status" value="Married" />
-          <Info label="Contact Number" value="091563241751" />
+          <Info label="Full Name" value={fullName || "—"} />
+          <Info label="Reference Number" value={resident.reference || "—"} />
+          <Info label="Date of Birth" value={p.birthdate || "—"} />
+          <Info label="Gender" value={p.gender || "—"} />
+          <Info label="Civil Status" value={p.civilStatus || "—"} />
+          <Info label="Contact Number" value={p.contact || "—"} />
         </div>
       </section>
 
@@ -26,10 +99,10 @@ export default function MyProfile() {
         <div className="dashPanelTitle">Address Information</div>
 
         <div className="profGrid">
-          <Info label="House/Lot Number" value="Block 5" />
-          <Info label="Street / Purok" value="Purok 1" />
-          <Info label="City / Municipality" value="Toledo City" />
-          <Info label="ZIP Code" value="6038" />
+          <Info label="House/Lot Number" value={p.houseNumber || "—"} />
+          <Info label="Street / Purok" value={p.purok || "—"} />
+          <Info label="City / Municipality" value={p.municipality || "—"} />
+          <Info label="ZIP Code" value={p.zipCode || "—"} />
         </div>
       </section>
 
@@ -38,10 +111,10 @@ export default function MyProfile() {
         <div className="dashPanelTitle">Household Information</div>
 
         <div className="profGrid">
-          <Info label="Household Size" value="5 members" />
-          <Info label="Children" value="3" />
-          <Info label="Seniors" value="0" />
-          <Info label="PWD" value="0" />
+          <Info label="Household Size" value={householdText} />
+          <Info label="Children (0–17)" value={p.children017 ?? "—"} />
+          <Info label="Seniors" value={p.seniorCount ?? "—"} />
+          <Info label="PWD" value={p.pwdCount ?? "—"} />
         </div>
       </section>
     </>

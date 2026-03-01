@@ -8,11 +8,27 @@ import {
   Boxes,
   LineChart,
   Megaphone,
-  Settings,
   LogOut,
   Menu,
   X,
 } from "lucide-react";
+
+// ✅ Move NavItem OUTSIDE the main component
+const NavItem = ({ label, Icon, to, activePath, onClick }) => {
+  const active = activePath === to;
+  return (
+    <button
+      className={`aNavItem ${active ? "active" : ""}`}
+      type="button"
+      onClick={onClick}
+    >
+      <span className="aNavIco">
+        <Icon size={18} />
+      </span>
+      <span className="aNavLabel">{label}</span>
+    </button>
+  );
+};
 
 export default function AdminLayout() {
   const navigate = useNavigate();
@@ -24,34 +40,14 @@ export default function AdminLayout() {
   const admin = useMemo(
     () => ({
       name: "Admin User",
-      email: "admin@cabitoonan.gov.ph",
-      role: "Barangay Staff",
+      email: "admin@community.gov.ph",
+      role: "Community Staff",
     }),
     []
   );
 
   const closeMobile = () => setMobileOpen(false);
 
-  const NavItem = ({ label, Icon, to }) => {
-    const active = location.pathname === to;
-    return (
-      <button
-        className={`aNavItem ${active ? "active" : ""}`}
-        type="button"
-        onClick={() => {
-          navigate(to);
-          closeMobile();
-        }}
-      >
-        <span className="aNavIco">
-          <Icon size={18} />
-        </span>
-        <span className="aNavLabel">{label}</span>
-      </button>
-    );
-  };
-
-  // ✅ one burger for both mobile + desktop
   const handleBurger = () => {
     if (window.innerWidth <= 980) setMobileOpen(true);
     else setCollapsed((v) => !v);
@@ -69,7 +65,6 @@ export default function AdminLayout() {
 
   return (
     <div className="adminPage">
-      {/* mobile backdrop */}
       <div
         className={`adminBackdrop ${mobileOpen ? "show" : ""}`}
         onClick={closeMobile}
@@ -91,7 +86,7 @@ export default function AdminLayout() {
               <span className="adminBrandName">E-Relief</span>
               <span className="adminBrandTag">Admin</span>
             </div>
-            <div className="adminBrandSub">Barangay Cabitoonan</div>
+            <div className="adminBrandSub">Community Administration</div>
           </div>
 
           <button
@@ -105,12 +100,66 @@ export default function AdminLayout() {
         </div>
 
         <nav className="adminNav">
-          <NavItem label="Dashboard" Icon={LayoutDashboard} to="/admin/dashboard" />
-          <NavItem label="Residents Management" Icon={Users} to="/admin/residents" />
-          <NavItem label="Distribution" Icon={PackageCheck} to="/admin/distribution" />
-          <NavItem label="Inventory" Icon={Boxes} to="/admin/inventory" />
-          <NavItem label="Reports & Analytics" Icon={LineChart} to="/admin/reports" />
-          <NavItem label="Announcements" Icon={Megaphone} to="/admin/announcements" />
+          <NavItem
+            label="Dashboard"
+            Icon={LayoutDashboard}
+            to="/admin/dashboard"
+            activePath={location.pathname}
+            onClick={() => {
+              navigate("/admin/dashboard");
+              closeMobile();
+            }}
+          />
+          <NavItem
+            label="Residents Management"
+            Icon={Users}
+            to="/admin/residents"
+            activePath={location.pathname}
+            onClick={() => {
+              navigate("/admin/residents");
+              closeMobile();
+            }}
+          />
+          <NavItem
+            label="Distribution"
+            Icon={PackageCheck}
+            to="/admin/distribution"
+            activePath={location.pathname}
+            onClick={() => {
+              navigate("/admin/distribution");
+              closeMobile();
+            }}
+          />
+          <NavItem
+            label="Inventory"
+            Icon={Boxes}
+            to="/admin/inventory"
+            activePath={location.pathname}
+            onClick={() => {
+              navigate("/admin/inventory");
+              closeMobile();
+            }}
+          />
+          <NavItem
+            label="Reports & Analytics"
+            Icon={LineChart}
+            to="/admin/reports"
+            activePath={location.pathname}
+            onClick={() => {
+              navigate("/admin/reports");
+              closeMobile();
+            }}
+          />
+          <NavItem
+            label="Announcements"
+            Icon={Megaphone}
+            to="/admin/announcements"
+            activePath={location.pathname}
+            onClick={() => {
+              navigate("/admin/announcements");
+              closeMobile();
+            }}
+          />
         </nav>
 
         <div className="adminSideBottom">
@@ -141,7 +190,6 @@ export default function AdminLayout() {
       <div className="adminMain">
         <header className="adminTop">
           <div className="adminTopLeft">
-            {/* ✅ ONLY ONE BURGER */}
             <button
               className="adminBurger"
               type="button"
@@ -151,7 +199,6 @@ export default function AdminLayout() {
             >
               <Menu size={18} />
             </button>
-
             <div className="adminTopTitle">{pageTitle}</div>
           </div>
         </header>

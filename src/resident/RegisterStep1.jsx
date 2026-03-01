@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 export default function RegisterStep1({ value, onChange, onNext, onBack }) {
-  const [showPw, setShowPw] = useState(false);
+  const [showPin, setShowPin] = useState(false);
+  const [showPin2, setShowPin2] = useState(false);
 
   const updateField = (key, val) => {
     onChange({ [key]: val });
@@ -10,17 +11,37 @@ export default function RegisterStep1({ value, onChange, onNext, onBack }) {
   const handleNext = (e) => {
     e.preventDefault();
 
-    // ✅ basic validation (optional)
-    if (!value.firstName) return alert("Please enter First Name.");
-    if (!value.middleName) return alert("Please enter Middle Name.");
-    if (!value.lastName) return alert("Please enter Last Name.");
+    const firstName = (value.firstName || "").trim();
+    const middleName = (value.middleName || "").trim();
+    const lastName = (value.lastName || "").trim();
+
+    const pin = (value.pin || "").trim();
+    const pinConfirm = (value.pinConfirm || "").trim();
+
+    if (!firstName) return alert("Please enter First Name.");
+    if (!middleName) return alert("Please enter Middle Name.");
+    if (!lastName) return alert("Please enter Last Name.");
     if (!value.civilStatus) return alert("Please select Civil Status.");
     if (!value.birthdate) return alert("Please select Birthdate.");
     if (!value.age) return alert("Please enter Age.");
     if (!value.contact) return alert("Please enter Contact Number.");
     if (!value.gender) return alert("Please select Gender.");
-    if (!value.email) return alert("Please enter Email Address.");
-    if (!value.password) return alert("Please enter Password.");
+    if (!value.communityId) return alert("Please select your Barangay/Community.");
+
+    // ✅ PIN validation (4 digits)
+    if (!pin) return alert("Please create a 4-digit PIN.");
+    if (!/^\d{4}$/.test(pin)) return alert("PIN must be exactly 4 digits.");
+    if (!pinConfirm) return alert("Please confirm your PIN.");
+    if (pin !== pinConfirm) return alert("PIN and Confirm PIN do not match.");
+
+    // Save trimmed values back
+    onChange({
+      firstName,
+      middleName,
+      lastName,
+      pin,
+      pinConfirm,
+    });
 
     onNext();
   };
@@ -69,10 +90,10 @@ export default function RegisterStep1({ value, onChange, onNext, onBack }) {
             onChange={(e) => updateField("civilStatus", e.target.value)}
           >
             <option value="">Select...</option>
-            <option>Single</option>
-            <option>Married</option>
-            <option>Widowed</option>
-            <option>Separated</option>
+            <option value="Single">Single</option>
+            <option value="Married">Married</option>
+            <option value="Widowed">Widowed</option>
+            <option value="Separated">Separated</option>
           </select>
         </div>
 
@@ -91,6 +112,7 @@ export default function RegisterStep1({ value, onChange, onNext, onBack }) {
           <input
             className="reg2Control"
             type="number"
+            min="1"
             value={value.age || ""}
             onChange={(e) => updateField("age", e.target.value)}
           />
@@ -114,39 +136,72 @@ export default function RegisterStep1({ value, onChange, onNext, onBack }) {
             onChange={(e) => updateField("gender", e.target.value)}
           >
             <option value="">Select...</option>
-            <option>Male</option>
-            <option>Female</option>
-            <option>Other</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
           </select>
         </div>
 
+        {/* Barangay / Community */}
         <div className="reg2Field span2">
-          <label className="reg2Label">Email Address*</label>
-          <input
+          <label className="reg2Label">Barangay / Community*</label>
+          <select
             className="reg2Control"
-            type="email"
-            value={value.email || ""}
-            onChange={(e) => updateField("email", e.target.value)}
-          />
+            value={value.communityId || ""}
+            onChange={(e) => updateField("communityId", e.target.value)}
+          >
+            <option value="">Select your barangay</option>
+            <option value="1">Barangay San Isidro</option>
+            <option value="2">Barangay Mabuhay</option>
+            <option value="3">Barangay Cabitoonan</option>
+          </select>
         </div>
 
+        {/* ✅ PIN */}
         <div className="reg2Field span2">
-          <label className="reg2Label">Password*</label>
-
+          <label className="reg2Label">Create 4-digit PIN*</label>
           <div className="regPwRow">
             <input
               className="reg2Control"
-              type={showPw ? "text" : "password"}
-              value={value.password || ""}
-              onChange={(e) => updateField("password", e.target.value)}
+              inputMode="numeric"
+              maxLength={4}
+              type={showPin ? "text" : "password"}
+              value={value.pin || ""}
+              onChange={(e) =>
+                updateField("pin", e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
+              placeholder="****"
             />
-
             <button
               type="button"
               className="regShowBtn"
-              onClick={() => setShowPw((s) => !s)}
+              onClick={() => setShowPin((s) => !s)}
             >
-              {showPw ? "Hide" : "Show"}
+              {showPin ? "Hide" : "Show"}
+            </button>
+          </div>
+        </div>
+
+        <div className="reg2Field span2">
+          <label className="reg2Label">Confirm PIN*</label>
+          <div className="regPwRow">
+            <input
+              className="reg2Control"
+              inputMode="numeric"
+              maxLength={4}
+              type={showPin2 ? "text" : "password"}
+              value={value.pinConfirm || ""}
+              onChange={(e) =>
+                updateField("pinConfirm", e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
+              placeholder="****"
+            />
+            <button
+              type="button"
+              className="regShowBtn"
+              onClick={() => setShowPin2((s) => !s)}
+            >
+              {showPin2 ? "Hide" : "Show"}
             </button>
           </div>
         </div>

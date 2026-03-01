@@ -9,11 +9,10 @@ export default function RegisterSuccessModal({ reference, password, onClose }) {
       <div className="successCard">
         {/* Header */}
         <div className="successHeader">
-   
-   <div className="successTitle">
+          <div className="successTitle">
             E-<span>Relief</span> Registration
           </div>
-          <div className="successSub">Barangay Cabitoonan</div>
+          <div className="successSub">Community Relief System</div>   {/* changed */}
         </div>
 
         {/* Green success box */}
@@ -21,7 +20,7 @@ export default function RegisterSuccessModal({ reference, password, onClose }) {
           <div className="successOk">✅ Registration Submitted Successfully!</div>
 
           <p className="successText">
-            Your application has been submitted and is now pending verification by barangay staff.
+            Your application has been submitted and is now pending verification by community staff.   {/* changed */}
             Please save your reference number to track your application status.
           </p>
 

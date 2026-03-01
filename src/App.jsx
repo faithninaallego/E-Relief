@@ -20,6 +20,9 @@ import AdminInventory from "./admin/AdminInventory";
 import AdminReports from "./admin/AdminReports";
 import AdminAnnouncements from "./admin/AdminAnnouncements";
 
+// ✅ Guard
+import AdminGuard from "./admin/AdminGuard";
+
 export default function App() {
   return (
     <Routes>
@@ -38,13 +41,16 @@ export default function App() {
       {/* ADMIN ROUTES */}
       <Route path="/admin/login" element={<AdminLogin />} />
 
-      <Route path="/admin" element={<AdminLayout />}>
-        <Route path="dashboard" element={<AdminDashboard />} />
-        <Route path="residents" element={<AdminResidents />} />
-        <Route path="distribution" element={<AdminDistribution />} />
-        <Route path="inventory" element={<AdminInventory />} />
-        <Route path="reports" element={<AdminReports />} />
-        <Route path="announcements" element={<AdminAnnouncements />} />
+      {/* ✅ Protected admin area */}
+      <Route element={<AdminGuard />}>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route path="dashboard" element={<AdminDashboard />} />
+          <Route path="residents" element={<AdminResidents />} />
+          <Route path="distribution" element={<AdminDistribution />} />
+          <Route path="inventory" element={<AdminInventory />} />
+          <Route path="reports" element={<AdminReports />} />
+          <Route path="announcements" element={<AdminAnnouncements />} />
+        </Route>
       </Route>
     </Routes>
   );

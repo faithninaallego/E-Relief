@@ -2,89 +2,141 @@ import React, { useMemo, useState, useEffect } from "react";
 import "../styles.css";
 import { Search, CheckCircle2, XCircle } from "lucide-react";
 
+import {
+  collection,
+  doc,
+  onSnapshot,
+  updateDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+} from "firebase/firestore";
+import { db, auth } from "../firebase";
+
+// Firestore Timestamp -> readable date
+const formatDate = (ts) => {
+  try {
+    if (!ts) return "—";
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return "—";
+  }
+};
+
 export default function AdminResidents() {
-  // Initialize rows from localStorage (or fallback dummy data)
-  const [rows, setRows] = useState(() => {
-    const saved = localStorage.getItem("residents");
-    if (saved) return JSON.parse(saved);
-
-    return [
-      {
-        id: "ERF-2026-00742",
-        name: "Juan dela Cruz",
-        purok: "Purok 2",
-        contact: "0912-345-6789",
-        submitted: "Jan 18, 2026",
-        status: "pending",
-      },
-      {
-        id: "ERF-2026-00743",
-        name: "Maria Santos",
-        purok: "Purok 1",
-        contact: "0999-111-2222",
-        submitted: "Jan 18, 2026",
-        status: "pending",
-      },
-      {
-        id: "ERF-2026-00744",
-        name: "Pedro Reyes",
-        purok: "Purok 3",
-        contact: "0908-888-0000",
-        submitted: "Jan 17, 2026",
-        status: "approved",
-      },
-      {
-        id: "ERF-2026-00745",
-        name: "Ana Flores",
-        purok: "Purok 4",
-        contact: "0933-222-1111",
-        submitted: "Jan 16, 2026",
-        status: "rejected",
-      },
-    ];
-  });
-
+  const [rows, setRows] = useState([]);
   const [tab, setTab] = useState("pending"); // pending | approved | rejected
-  const [q, setQ] = useState("");
-  const [selected, setSelected] = useState(null);
+  const [qText, setQText] = useState("");
+  const [selectedId, setSelectedId] = useState(null);
 
-  // Save to localStorage whenever rows changes
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // ✅ Load residents from Firestore (real-time)
   useEffect(() => {
-    localStorage.setItem("residents", JSON.stringify(rows));
-  }, [rows]);
+    setLoading(true);
+
+    // If some docs don't have createdAt yet, it can error.
+    // Make sure all residents have createdAt during registration.
+    const qy = query(collection(db, "residents"), orderBy("createdAt", "desc"));
+
+    const unsub = onSnapshot(
+      qy,
+      (snap) => {
+        const list = snap.docs.map((d) => {
+          const data = d.data() || {};
+          const prof = data.profile || {};
+
+          const fullName =
+            `${prof.firstName || ""} ${prof.middleName || ""} ${prof.lastName || ""}`
+              .replace(/\s+/g, " ")
+              .trim() || "Resident";
+
+          return {
+            id: d.id, // document id
+            reference: data.reference || d.id, // display reference
+            status: String(data.status || "pending").toLowerCase(),
+            submittedAt: data.createdAt || null,
+
+            name: fullName,
+            purok: prof.purok || "—",
+            contact: prof.contact || "—",
+
+            raw: data,
+          };
+        });
+
+        setRows(list);
+        setLoading(false);
+      },
+      (err) => {
+        console.error("Residents snapshot error:", err);
+        setLoading(false);
+      }
+    );
+
+    return () => unsub();
+  }, []);
 
   const counts = useMemo(() => {
     const c = { pending: 0, approved: 0, rejected: 0 };
-    rows.forEach((r) => (c[r.status] += 1));
+    rows.forEach((r) => {
+      const s = r.status || "pending";
+      if (c[s] !== undefined) c[s] += 1;
+    });
     return c;
   }, [rows]);
 
   const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
+    const queryText = qText.trim().toLowerCase();
+
     return rows
       .filter((r) => r.status === tab)
       .filter((r) => {
-        if (!query) return true;
+        if (!queryText) return true;
         return (
-          r.name.toLowerCase().includes(query) ||
-          r.id.toLowerCase().includes(query) ||
-          r.purok.toLowerCase().includes(query)
+          (r.name || "").toLowerCase().includes(queryText) ||
+          (r.reference || "").toLowerCase().includes(queryText) ||
+          (r.purok || "").toLowerCase().includes(queryText)
         );
       });
-  }, [rows, tab, q]);
+  }, [rows, tab, qText]);
 
-  const approve = (id) => {
-    setRows((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: "approved" } : r))
-    );
-    setSelected(null);
-  };
+  // ✅ selected record always stays synced with Firestore updates
+  const selected = useMemo(() => {
+    if (!selectedId) return null;
+    return rows.find((r) => r.id === selectedId) || null;
+  }, [rows, selectedId]);
 
-  const reject = (id) => {
-    setRows((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: "rejected" } : r))
-    );
-    setSelected(null);
+  // ✅ Update resident status
+  const setStatus = async (docId, nextStatus) => {
+    if (!docId) return;
+
+    try {
+      setSaving(true);
+
+      const uid = auth.currentUser?.uid || null;
+      const email = auth.currentUser?.email || null;
+
+      await updateDoc(doc(db, "residents", docId), {
+        status: nextStatus, // "approved" | "rejected"
+        reviewedAt: serverTimestamp(),
+        reviewedByUid: uid,
+        reviewedByEmail: email,
+      });
+
+      setSelectedId(null);
+    } catch (e) {
+      console.error(e);
+      alert("Failed to update resident status. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -100,8 +152,8 @@ export default function AdminResidents() {
         <div className="admSearchBar">
           <Search size={16} />
           <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            value={qText}
+            onChange={(e) => setQText(e.target.value)}
             placeholder="Search name, reference, purok..."
           />
         </div>
@@ -136,7 +188,12 @@ export default function AdminResidents() {
 
       {/* List */}
       <div className="admListPanel">
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="admEmpty">
+            <div className="admEmptyTitle">Loading residents...</div>
+            <div className="admEmptySub">Please wait.</div>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="admEmpty">
             <div className="admEmptyTitle">No results</div>
             <div className="admEmptySub">
@@ -150,16 +207,16 @@ export default function AdminResidents() {
                 key={r.id}
                 className="admRow"
                 type="button"
-                onClick={() => setSelected(r)}
+                onClick={() => setSelectedId(r.id)}
               >
                 <div className="admRowMain">
                   <div className="admRowName">{r.name}</div>
                   <div className="admRowMeta">
-                    <span className="admRef">{r.id}</span>
+                    <span className="admRef">{r.reference}</span>
                     <span className="admDot">•</span>
                     <span>{r.purok}</span>
                     <span className="admDot">•</span>
-                    <span>Submitted {r.submitted}</span>
+                    <span>Submitted {formatDate(r.submittedAt)}</span>
                   </div>
                 </div>
 
@@ -182,7 +239,7 @@ export default function AdminResidents() {
           className="admModalOverlay"
           role="button"
           tabIndex={0}
-          onClick={() => setSelected(null)}
+          onClick={() => setSelectedId(null)}
         >
           <div
             className="admModal"
@@ -192,13 +249,13 @@ export default function AdminResidents() {
             <div className="admModalHead">
               <div>
                 <div className="admModalTitle">{selected.name}</div>
-                <div className="admModalSub">{selected.id}</div>
+                <div className="admModalSub">{selected.reference}</div>
               </div>
 
               <button
                 className="admModalClose"
                 type="button"
-                onClick={() => setSelected(null)}
+                onClick={() => setSelectedId(null)}
               >
                 ✕
               </button>
@@ -218,7 +275,9 @@ export default function AdminResidents() {
 
                 <div className="admInfo">
                   <div className="admInfoLabel">Submitted</div>
-                  <div className="admInfoVal">{selected.submitted}</div>
+                  <div className="admInfoVal">
+                    {formatDate(selected.submittedAt)}
+                  </div>
                 </div>
 
                 <div className="admInfo">
@@ -236,17 +295,19 @@ export default function AdminResidents() {
                   <button
                     className="admBtnReject"
                     type="button"
-                    onClick={() => reject(selected.id)}
+                    disabled={saving}
+                    onClick={() => setStatus(selected.id, "rejected")}
                   >
-                    <XCircle size={18} /> Reject
+                    <XCircle size={18} /> {saving ? "Saving..." : "Reject"}
                   </button>
 
                   <button
                     className="admBtnApprove"
                     type="button"
-                    onClick={() => approve(selected.id)}
+                    disabled={saving}
+                    onClick={() => setStatus(selected.id, "approved")}
                   >
-                    <CheckCircle2 size={18} /> Approve
+                    <CheckCircle2 size={18} /> {saving ? "Saving..." : "Approve"}
                   </button>
                 </div>
               ) : (

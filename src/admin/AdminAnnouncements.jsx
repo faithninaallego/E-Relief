@@ -1,201 +1,314 @@
 import React, { useMemo, useState, useEffect } from "react";
 import "../styles.css";
-import { Plus, Search, Pencil, Trash2 } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, Megaphone, Tag, Calendar, Hash } from "lucide-react";
+import {
+  collection, doc, setDoc, deleteDoc,
+  onSnapshot, serverTimestamp, query, orderBy
+} from "firebase/firestore";
+import { db } from "../firebase";
+
+const TAG_META = {
+  Update:    { bg: "rgba(15,23,42,.08)",    border: "rgba(15,23,42,.14)",    color: "#0f172a",  bar: "#64748b" },
+  Important: { bg: "rgba(239,68,68,.10)",   border: "rgba(239,68,68,.20)",   color: "#b91c1c",  bar: "#ef4444" },
+  Event:     { bg: "rgba(16,185,129,.10)",  border: "rgba(16,185,129,.20)",  color: "#166534",  bar: "#10b981" },
+};
+
+const getTagMeta = (tag) => TAG_META[tag] || TAG_META.Update;
+
+const formatDate = (ts) => {
+  try {
+    if (!ts) return "—";
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
+  } catch { return "—"; }
+};
 
 export default function AdminAnnouncements() {
-  const [items, setItems] = useState(() => {
-    const saved = localStorage.getItem("announcements_v2");
-    if (saved) return JSON.parse(saved);
-
-    return [
-      {
-        id: "ANN-001",
-        title: "Distribution Schedule Update",
-        date: "Jan 27, 2026",
-        body: "Rice & Canned Goods distribution will start at 9:00 AM. Please bring your digital ID / QR code.",
-        tag: "Update", // Update | Important | Event
-      },
-      {
-        id: "ANN-002",
-        title: "Reminder: Claiming Guidelines",
-        date: "Jan 25, 2026",
-        body: "Only registered residents can claim. Representatives must bring authorization and valid ID.",
-        tag: "Important",
-      },
-      {
-        id: "ANN-003",
-        title: "Barangay Assembly Notice",
-        date: "Jan 22, 2026",
-        body: "Assembly will be held at Covered Court at 3:00 PM. Attendance is encouraged.",
-        tag: "Event",
-      },
-    ];
-  });
-
-  const [q, setQ] = useState("");
+  const [items, setItems]         = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [q, setQ]                 = useState("");
   const [tagFilter, setTagFilter] = useState("All tags");
-  const [openNew, setOpenNew] = useState(false);
-  const [editing, setEditing] = useState(null);
+  const [openNew, setOpenNew]     = useState(false);
+  const [editing, setEditing]     = useState(null);
+  const [saving, setSaving]       = useState(false);
+  const [deleting, setDeleting]   = useState(null);
 
+  /* ── Live Firestore ─────────────────────────────── */
   useEffect(() => {
-    localStorage.setItem("announcements_v2", JSON.stringify(items));
-  }, [items]);
+    const qy = query(collection(db, "announcements"), orderBy("createdAt", "desc"));
+    const unsub = onSnapshot(qy, (snap) => {
+      setItems(snap.docs.map((d) => ({
+        docId: d.id,
+        id:    d.data().annId || d.id,
+        title: d.data().title || "",
+        body:  d.data().desc  || "",
+        tag:   d.data().tag   || "Update",
+        date:  formatDate(d.data().createdAt),
+      })));
+      setLoading(false);
+    });
+    return () => unsub();
+  }, []);
 
   const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
-
+    const lq = q.trim().toLowerCase();
     return items
-      .filter((a) => (tagFilter === "All tags" ? true : a.tag === tagFilter))
-      .filter((a) => {
-        if (!query) return true;
-        return (
-          a.title.toLowerCase().includes(query) ||
-          a.id.toLowerCase().includes(query) ||
-          a.body.toLowerCase().includes(query)
-        );
-      });
+      .filter((a) => tagFilter === "All tags" ? true : a.tag === tagFilter)
+      .filter((a) => !lq || a.title.toLowerCase().includes(lq) ||
+        a.id.toLowerCase().includes(lq) || a.body.toLowerCase().includes(lq));
   }, [items, q, tagFilter]);
 
-  const createItem = ({ title, body, tag }) => {
-    const newItem = {
-      id: `ANN-${String(items.length + 1).padStart(3, "0")}`,
-      title,
-      body,
-      tag,
-      date: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "2-digit",
-        year: "numeric",
-      }),
-    };
-    setItems((prev) => [newItem, ...prev]);
-    setOpenNew(false);
+  /* ── CRUD ───────────────────────────────────────── */
+  const createItem = async ({ title, body, tag }) => {
+    setSaving(true);
+    try {
+      const annId = `ANN-${String(Date.now()).slice(-6)}`;
+      await setDoc(doc(db, "announcements", annId), {
+        annId, title, desc: body, tag, createdAt: serverTimestamp(),
+      });
+      setOpenNew(false);
+    } catch (err) {
+      alert("Failed to create announcement."); console.error(err);
+    } finally { setSaving(false); }
   };
 
-  const updateItem = ({ id, title, body, tag }) => {
-    setItems((prev) => prev.map((a) => (a.id === id ? { ...a, title, body, tag } : a)));
-    setEditing(null);
+  const updateItem = async ({ docId, title, body, tag }) => {
+    setSaving(true);
+    try {
+      await setDoc(doc(db, "announcements", docId),
+        { title, desc: body, tag, updatedAt: serverTimestamp() }, { merge: true });
+      setEditing(null);
+    } catch (err) {
+      alert("Failed to update announcement."); console.error(err);
+    } finally { setSaving(false); }
   };
 
-  const deleteItem = (id) => {
-    setItems((prev) => prev.filter((a) => a.id !== id));
+  const deleteItem = async (docId) => {
+    if (!window.confirm("Delete this announcement?")) return;
+    setDeleting(docId);
+    try {
+      await deleteDoc(doc(db, "announcements", docId));
+    } catch (err) {
+      alert("Failed to delete."); console.error(err);
+    } finally { setDeleting(null); }
   };
+
+  /* ── tag counts for filter pills ───────────────── */
+  const tagCounts = useMemo(() => {
+    const map = { "All tags": items.length, Update: 0, Important: 0, Event: 0 };
+    items.forEach((a) => { if (map[a.tag] !== undefined) map[a.tag]++; });
+    return map;
+  }, [items]);
 
   return (
     <div className="ann2Wrap">
-      {/* top row: left hint + tools */}
+
+      {/* ── Top bar ─────────────────────────────── */}
       <div className="ann2Top">
         <div className="ann2Hint">
           Post updates for residents (distribution, reminders, events).
         </div>
 
         <div className="ann2Tools">
+          {/* Search */}
           <div className="ann2Search">
-            <Search size={16} />
+            <Search size={15} style={{ opacity: .5, flexShrink: 0 }} />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search title, ID, messages..."
             />
+            {q && (
+              <button
+                onClick={() => setQ("")}
+                style={{ border: "none", background: "none", cursor: "pointer",
+                  color: "rgba(15,23,42,.40)", display: "flex", padding: 0, flexShrink: 0 }}
+              >
+                ✕
+              </button>
+            )}
           </div>
 
+          {/* Tag filter */}
           <select
             className="ann2Select"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
           >
-            <option>All tags</option>
-            <option>Update</option>
-            <option>Important</option>
-            <option>Event</option>
+            {["All tags", "Update", "Important", "Event"].map((t) => (
+              <option key={t} value={t}>
+                {t}{tagCounts[t] > 0 ? ` (${tagCounts[t]})` : ""}
+              </option>
+            ))}
           </select>
 
-          <button className="ann2BtnPrimary" type="button" onClick={() => setOpenNew(true)}>
-            <Plus size={18} /> New Announcement
+          {/* New button — navy blue */}
+          <button
+            className="ann2BtnPrimary"
+            type="button"
+            onClick={() => setOpenNew(true)}
+            style={{ backgroundColor: "#1e293b", borderColor: "#1e293b" }}
+          >
+            <Plus size={16} /> New Announcement
           </button>
         </div>
       </div>
 
-      {/* big panel */}
+      {/* ── Filter tag chips ────────────────────── */}
+      <div className="annTagChips">
+        {["All tags", "Update", "Important", "Event"].map((t) => {
+          const active = tagFilter === t;
+          const meta   = t === "All tags" ? null : getTagMeta(t);
+          return (
+            <button
+              key={t}
+              className={`annTagChip ${active ? "active" : ""}`}
+              style={active && meta ? {
+                background: meta.bg,
+                borderColor: meta.border,
+                color: meta.color,
+              } : {}}
+              onClick={() => setTagFilter(t)}
+            >
+              {t !== "All tags" && (
+                <span className="annTagChipDot" style={meta ? { background: meta.bar } : {}} />
+              )}
+              {t}
+              <span className="annTagChipCount">{tagCounts[t] ?? 0}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ── Panel ───────────────────────────────── */}
       <div className="ann2Panel">
-        {filtered.length === 0 ? (
-          <div className="ann2Empty">
-            <div className="ann2EmptyTitle">No announcements</div>
-            <div className="ann2EmptySub">Try another search or tag.</div>
-          </div>
-        ) : (
-          <div className="ann2List">
-            {filtered.map((a) => (
-              <div key={a.id} className="ann2Row">
-                <div className="ann2Bar" />
+        {loading ? (
 
-                <div className="ann2Main">
-                  <div className="ann2RowHead">
-                    <div className="ann2Title">{a.title}</div>
-                    <span className={`ann2Tag ${a.tag.toLowerCase()}`}>{a.tag}</span>
-                  </div>
-
-                  <div className="ann2Meta">
-                    <span>{a.id}</span>
-                    <span className="ann2Dot">•</span>
-                    <span>{a.date}</span>
-                  </div>
-
-                  <div className="ann2Body">{a.body}</div>
-                </div>
-
-                <div className="ann2Actions">
-                  <button
-                    className="ann2IconBtn"
-                    type="button"
-                    title="Edit"
-                    onClick={() => setEditing(a)}
-                  >
-                    <Pencil size={16} />
-                  </button>
-
-                  <button
-                    className="ann2IconBtn danger"
-                    type="button"
-                    title="Delete"
-                    onClick={() => deleteItem(a.id)}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
+          /* Loading skeleton */
+          <div className="annSkeletonWrap">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="annSkeleton" style={{ animationDelay: `${i * 80}ms` }} />
             ))}
+          </div>
+
+        ) : filtered.length === 0 ? (
+
+          /* Empty state */
+          <div className="ann2Empty">
+            <div className="annEmptyIcon">
+              <Megaphone size={32} strokeWidth={1.5} />
+            </div>
+            <div className="ann2EmptyTitle">
+              {q || tagFilter !== "All tags" ? "No results found" : "No announcements yet"}
+            </div>
+            <div className="ann2EmptySub">
+              {q || tagFilter !== "All tags"
+                ? "Try a different search term or tag filter."
+                : "Post your first update so residents stay informed."}
+            </div>
+            {/* Removed duplicate Create Announcement button */}
+          </div>
+
+        ) : (
+
+          /* Announcement cards */
+          <div className="ann2List">
+            {filtered.map((a, i) => {
+              const meta = getTagMeta(a.tag);
+              return (
+                <div
+                  key={a.docId}
+                  className="annCard"
+                  style={{ animationDelay: `${i * 55}ms`, borderLeftColor: meta.bar }}
+                >
+                  {/* Card body */}
+                  <div className="annCardBody">
+                    <div className="annCardTop">
+                      <div className="annCardTitleRow">
+                        <span className="annCardTitle">{a.title}</span>
+                        <span
+                          className="annCardTag"
+                          style={{ background: meta.bg, borderColor: meta.border, color: meta.color }}
+                        >
+                          <Tag size={9} style={{ marginRight: 3 }} />
+                          {a.tag}
+                        </span>
+                      </div>
+                      <div className="annCardMeta">
+                        <span className="annCardMetaItem">
+                          <Hash size={10} />{a.id}
+                        </span>
+                        <span className="annCardMetaDot">•</span>
+                        <span className="annCardMetaItem">
+                          <Calendar size={10} />{a.date}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="annCardDesc">{a.body}</p>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="annCardActions">
+                    <button
+                      className="annActionEdit"
+                      type="button"
+                      title="Edit"
+                      onClick={() => setEditing(a)}
+                    >
+                      <Pencil size={14} /> Edit
+                    </button>
+                    <button
+                      className="annActionDelete"
+                      type="button"
+                      title="Delete"
+                      disabled={deleting === a.docId}
+                      onClick={() => deleteItem(a.docId)}
+                    >
+                      <Trash2 size={14} />
+                      {deleting === a.docId ? "..." : ""}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* new */}
+      {/* ── Count footer ────────────────────────── */}
+      {!loading && filtered.length > 0 && (
+        <div className="annFooterCount">
+          Showing <b>{filtered.length}</b> of <b>{items.length}</b> announcements
+        </div>
+      )}
+
+      {/* ── Modals ──────────────────────────────── */}
       {openNew && (
-        <Ann2Modal
+        <AnnModal
           title="New Announcement"
-          submitLabel="Publish"
+          submitLabel={saving ? "Publishing..." : "Publish"}
           onClose={() => setOpenNew(false)}
           onSubmit={createItem}
         />
       )}
-
-      {/* edit */}
       {editing && (
-        <Ann2Modal
+        <AnnModal
           title="Edit Announcement"
-          submitLabel="Save"
+          submitLabel={saving ? "Saving..." : "Save Changes"}
           defaultTitle={editing.title}
           defaultBody={editing.body}
           defaultTag={editing.tag}
           onClose={() => setEditing(null)}
-          onSubmit={(payload) => updateItem({ id: editing.id, ...payload })}
+          onSubmit={(payload) => updateItem({ docId: editing.docId, ...payload })}
         />
       )}
     </div>
   );
 }
 
-function Ann2Modal({
+/* ── Modal ──────────────────────────────────────────── */
+function AnnModal({
   title,
   submitLabel,
   defaultTitle = "",
@@ -204,8 +317,8 @@ function Ann2Modal({
   onClose,
   onSubmit,
 }) {
-  const [t, setT] = useState(defaultTitle);
-  const [b, setB] = useState(defaultBody);
+  const [t, setT]     = useState(defaultTitle);
+  const [b, setB]     = useState(defaultBody);
   const [tag, setTag] = useState(defaultTag);
 
   const submit = (e) => {
@@ -214,51 +327,91 @@ function Ann2Modal({
     onSubmit({ title: t.trim(), body: b.trim(), tag });
   };
 
+  const meta = getTagMeta(tag);
+
   return (
     <div className="admModalOverlay" onClick={onClose}>
-      <div className="admModal" onClick={(e) => e.stopPropagation()}>
-        <div className="admModalHead">
-          <div>
-            <div className="admModalTitle">{title}</div>
-            <div className="admModalSub">Write an update for residents.</div>
+      <div className="annModal" onClick={(e) => e.stopPropagation()}>
+
+        {/* Header */}
+        <div className="annModalHead">
+          <div className="annModalHeadLeft">
+            <div className="annModalIcon">
+              <Megaphone size={18} />
+            </div>
+            <div>
+              <div className="annModalTitle">{title}</div>
+              <div className="annModalSub">Write an update for residents.</div>
+            </div>
           </div>
-          <button className="admModalClose" type="button" onClick={onClose}>
-            ✕
-          </button>
+          <button className="annModalClose" type="button" onClick={onClose}>✕</button>
         </div>
 
-        <form className="admModalBody" onSubmit={submit}>
-          <div className="ann2Form">
-            <label className="ann2Field">
-              <span>Title</span>
-              <input value={t} onChange={(e) => setT(e.target.value)} placeholder="Title..." />
-            </label>
+        {/* Form */}
+        <form onSubmit={submit}>
+          <div className="annModalBody">
 
-            <label className="ann2Field">
-              <span>Tag</span>
-              <select value={tag} onChange={(e) => setTag(e.target.value)}>
-                <option>Update</option>
-                <option>Important</option>
-                <option>Event</option>
-              </select>
-            </label>
+            {/* Title + Tag row */}
+            <div className="annFormRow2">
+              <div className="annFormField">
+                <label className="annFormLabel">Title <span style={{ color: "#ef4444" }}>*</span></label>
+                <input
+                  className="annFormInput"
+                  value={t}
+                  onChange={(e) => setT(e.target.value)}
+                  placeholder="e.g. Relief Distribution Schedule"
+                  required
+                />
+              </div>
+              <div className="annFormField" style={{ flex: "0 0 160px" }}>
+                <label className="annFormLabel">Tag</label>
+                <select
+                  className="annFormSelect"
+                  value={tag}
+                  onChange={(e) => setTag(e.target.value)}
+                  style={{ borderColor: meta.border, color: meta.color }}
+                >
+                  <option value="Update">Update</option>
+                  <option value="Important">Important</option>
+                  <option value="Event">Event</option>
+                </select>
+              </div>
+            </div>
 
-            <label className="ann2Field full">
-              <span>Message</span>
+            {/* Tag preview */}
+            <div className="annTagPreview">
+              <span
+                className="annCardTag"
+                style={{ background: meta.bg, borderColor: meta.border, color: meta.color }}
+              >
+                <Tag size={9} style={{ marginRight: 3 }} />{tag}
+              </span>
+              <span className="annTagPreviewHint">This tag will be shown to residents</span>
+            </div>
+
+            {/* Message */}
+            <div className="annFormField" style={{ marginTop: 14 }}>
+              <label className="annFormLabel">Message <span style={{ color: "#ef4444" }}>*</span></label>
               <textarea
+                className="annFormTextarea"
                 rows={5}
                 value={b}
                 onChange={(e) => setB(e.target.value)}
-                placeholder="Write the announcement..."
+                placeholder="Write the announcement body..."
+                required
               />
-            </label>
+              <div className="annCharCount">{b.length} characters</div>
+            </div>
           </div>
 
-          <div className="admModalActions">
-            <button className="admBtnReject" type="button" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="admBtnApprove" type="submit">
+          {/* Footer */}
+          <div className="annModalFoot">
+            <button className="annModalCancel" type="button" onClick={onClose}>Cancel</button>
+            <button
+              className="annModalSubmit"
+              type="submit"
+              disabled={!t.trim() || !b.trim()}
+            >
               {submitLabel}
             </button>
           </div>
